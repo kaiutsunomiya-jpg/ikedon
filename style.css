@@ -2,3 +2,7 @@
 
 /* v2: Dedicated authentication screen */
 #header:empty{display:none}.auth-page{display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));min-height:100dvh}.auth-page .login{width:100%;max-width:360px;margin:0 auto;text-align:center}.login-photo{display:block;width:100px;height:100px;object-fit:cover;border-radius:25px;margin:0 auto 20px;box-shadow:0 5px 18px #263b3118}.login-brand{font-size:11px;letter-spacing:.19em;color:var(--green);font-weight:750}.auth-page h1{font-size:27px;letter-spacing:.04em;margin:8px 0 32px}.auth-page form{text-align:left}.auth-page .error{min-height:0;margin:8px 0 16px}.auth-page .error:empty{margin:0 0 16px}.auth-status{color:var(--muted);font-size:14px;margin:0 0 20px;line-height:1.7}.auth-page .primary,.auth-page .secondary{width:100%}
+
+/* Disable double-tap zoom while preserving scrolling and pinch where supported. */
+html,body,button,a,input,textarea,select,.calendar-shell{touch-action:manipulation} input,textarea,select{font-size:16px!important}.map-link{display:inline-block;padding:10px 0;font-weight:600}
+.role-tag{font-size:11px;color:#315c4c;background:#e3ece4;border-radius:10px;padding:4px 8px;white-space:nowrap;align-self:center}
