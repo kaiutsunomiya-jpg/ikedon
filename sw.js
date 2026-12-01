@@ -1,5 +1,5 @@
-const CACHE='korea-trip-shell-v9';
-const SHELL=['./','./index.html','./style.css?v=9','./app.js?v=9','./firebase-config.js?v=9','./manifest.webmanifest','./icons/rabbit-192.png','./icons/rabbit-512.png','./icons/rabbit-180.png','./icons/rabbit-maskable-512.png'];
+const CACHE='korea-trip-shell-v10';
+const SHELL=['./','./index.html','./style.css?v=10','./app.js?v=10','./firebase-config.js?v=10','./manifest.webmanifest','./icons/rabbit-192.png','./icons/rabbit-512.png','./icons/rabbit-180.png','./icons/rabbit-maskable-512.png'];
 const sdk=u=>u.origin==='https://www.gstatic.com'&&u.pathname.startsWith('/firebasejs/11.10.0/')&&u.pathname.endsWith('.js');
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(SHELL.map(p=>new Request(p,{cache:'reload'})));await Promise.allSettled(['firebase-app.js','firebase-auth.js','firebase-database.js'].map(p=>c.add(new Request('https://www.gstatic.com/firebasejs/11.10.0/'+p,{mode:'cors',cache:'reload'}))));await self.skipWaiting()})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('korea-trip-shell-')&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));
