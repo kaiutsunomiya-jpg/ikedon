@@ -40,7 +40,7 @@ function render({keepScroll=false}={}){
  if(keepScroll){window.scrollTo(0,oldScroll);const cal=$('.calendar-shell');if(cal){cal.scrollLeft=x;cal.scrollTop=y}}
  else window.scrollTo(0,0);
 }
-function overview(){const m=data.meta||{},dates=dateList(m.startDate,m.endDate);return `<section class="hero"><div class="small">TRIP OVERVIEW</div>${editBtn('edit-meta','edit','旅行概要を編集',!canWrite())}<h2>${esc(m.title||'韓国旅行')}</h2><div class="dates">${dates.length?`${fmtDate(m.startDate)} – ${fmtDate(m.endDate)}`:'日程未登録'}</div><div class="duration">${dates.length?`${dates.length-1}泊${dates.length}日`:'— 泊 — 日'}</div></section><div class="section-label">旅行情報</div><div class="menu">${Object.entries(cats).map(([k,c])=>{const n=entries(data.overview?.[k]).length;return `<button class="menu-item" data-action="detail:${k}"><span class="tile ${k}">${icon(k)}</span><span class="menu-label">${c.name}<span class="sub" style="display:block">${n?n+'件':'未登録'}</span></span>${icon('chevron','chev')}</button>`}).join('')}</div>${notice()}<div class="version">v8.0</div>`}
+function overview(){const m=data.meta||{},dates=dateList(m.startDate,m.endDate);return `<section class="hero"><div class="small">TRIP OVERVIEW</div>${editBtn('edit-meta','edit','旅行概要を編集',!canWrite())}<h2>${esc(m.title||'韓国旅行')}</h2><div class="dates">${dates.length?`${fmtDate(m.startDate)} – ${fmtDate(m.endDate)}`:'日程未登録'}</div><div class="duration">${dates.length?`${dates.length-1}泊${dates.length}日`:'— 泊 — 日'}</div></section><div class="section-label">旅行情報</div><div class="menu">${Object.entries(cats).map(([k,c])=>{const n=entries(data.overview?.[k]).length;return `<button class="menu-item" data-action="detail:${k}"><span class="tile ${k}">${icon(k)}</span><span class="menu-label">${c.name}<span class="sub" style="display:block">${n?n+'件':'未登録'}</span></span>${icon('chevron','chev')}</button>`}).join('')}</div>${notice()}<div class="version">v9.0</div>`}
 function valueHTML(v){const s=String(v??'');if(/^https?:\/\/[^\s]+$/i.test(s)){try{const u=new URL(s);if(['http:','https:'].includes(u.protocol))return `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(s)}</a>`}catch{}}return esc(s)}
 function detailView(){const rs=entries(data.overview?.[detail]);return `${rs.length?rs.map(([id,r],i)=>`<section class="panel"><h2>${esc(r.title||`${cats[detail].name} ${i+1}`)}</h2>${entries(r.fields).filter(([,f])=>String(f.value??'').trim()).map(([,f])=>`<div class="field"><div class="field-label">${esc(f.label)}</div><div class="field-value">${valueHTML(f.value)}</div></div>`).join('')||'<div class="notice">未入力</div>'}</section>`).join(''):`<div class="empty">${icon(detail)}まだ情報がありません。</div>`}${notice()}`}
 function newRecord(){return {title:'',fields:Object.fromEntries(cats[detail].fields.map((label,i)=>['f'+i,{label,value:''}]))}}
@@ -52,25 +52,33 @@ function itinerary(){const ds=dateList(data.meta?.startDate,data.meta?.endDate);
  const all=entries(data.itinerary),week=['日','月','火','水','木','金','土'];
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const headers=ds.map(d=>`<div class="day-header"><span class="day-num">${Number(d.slice(5,7))}/${Number(d.slice(8,10))}</span><span class="day-week">${week[new Date(d+'T00:00:00Z').getUTCDay()]}曜日</span></div>`).join('');
- const axis=Array.from({length:18},(_,i)=>`<div class="time-label">${String(i+6).padStart(2,'0')}:00</div>`).join('')+'<span class="time-end">24:00</span>';
- const hour=110, total=18*hour, laneWidth=192;
+ const hour=110, laneWidth=192;
  const layouts=ds.map(d=>{
    const es=all.filter(([,e])=>e.date===d&&Number.isFinite(mins(e.start))&&Number.isFinite(mins(e.end))&&mins(e.end)>mins(e.start)&&mins(e.end)>360&&mins(e.start)<1440).map(([id,e])=>{
      const start=Math.max(360,mins(e.start)),end=Math.min(1440,mins(e.end));
-     const natural=(end-start)*hour/60-3;
-     const lines=Math.max(2,Math.ceil(Array.from(e.title||'予定').length/11));
-     const height=Math.max(natural, 28+lines*17+(e.place?15:0));
-     const top=(start-360)*hour/60;
-     return {id,e,top,height};
-   }).sort((a,b)=>a.top-b.top||b.height-a.height);
-   const lanes=[];
-   for(const item of es){let lane=lanes.findIndex(end=>end<=item.top);if(lane<0)lane=lanes.length;lanes[lane]=item.top+item.height+3;item.lane=lane;}
-   return {d,es,count:Math.max(1,lanes.length)};
+     const lines=Math.max(2,Math.ceil(Array.from(e.title||'予定').length/10));
+     return {id,e,start,end,minHeight:Math.max(62,28+lines*17+(e.place?15:0))};
+   }).sort((a,b)=>a.start-b.start||b.end-a.end);
+   // Only genuine time overlaps need separate lanes. Connected overlap groups
+   // use their own lane count, so unrelated events occupy the full day width.
+   let group=[],ends=[],groupEnd=-1,count=1;
+   const finish=()=>{for(const item of group)item.count=ends.length;count=Math.max(count,ends.length);group=[];ends=[];groupEnd=-1;};
+   for(const item of es){if(group.length&&item.start>=groupEnd)finish();let lane=ends.findIndex(end=>end<=item.start);if(lane<0)lane=ends.length;ends[lane]=item.end;item.lane=lane;group.push(item);groupEnd=Math.max(groupEnd,item.end);}
+   if(group.length)finish();return {d,es,count};
  });
- const extra=Math.max(0,...layouts.flatMap(l=>l.es.map(e=>e.top+e.height-total+4)));
+ // A shared, piecewise time axis expands only where short events need room.
+ // Every date uses identical coordinates for the same time.
+ const events=layouts.flatMap(l=>l.es), hours=Array.from({length:19},(_,i)=>360+i*60);
+ const times=[...new Set([...hours,...events.flatMap(e=>[e.start,e.end])])].sort((a,b)=>a-b);
+ const positions=new Map([[360,0]]), ending=new Map();
+ for(const e of events){if(!ending.has(e.end))ending.set(e.end,[]);ending.get(e.end).push(e);}
+ for(let i=1;i<times.length;i++){const t=times[i],prev=times[i-1];let y=positions.get(prev)+(t-prev)*hour/60;for(const e of ending.get(t)||[])y=Math.max(y,positions.get(e.start)+e.minHeight+4);positions.set(t,y);}
+ const total=positions.get(1440);
+ const axis=hours.slice(0,-1).map((t,i)=>`<div class="time-label" style="height:${positions.get(hours[i+1])-positions.get(t)}px">${String(i+6).padStart(2,'0')}:00</div>`).join('')+`<span class="time-end" style="top:${total-12}px">24:00</span>`;
+ const lines=hours.slice(0,-1).map(t=>`<div class="hour-line" style="top:${positions.get(t)}px"></div>`).join('');
  const widths=layouts.map(l=>`minmax(${l.count*laneWidth}px,${l.count}fr)`).join(' ');
- const cols=layouts.map(({d,es,count})=>`<div class="day-col ${d===today?'today':''}">${es.map(({id,e,top,height,lane})=>`<button class="event ${kindSet.has(e.kind)?e.kind:''}" data-action="event:${esc(id)}" style="top:${top}px;height:${height}px;left:calc(${lane/count*100}% + 3px);width:calc(${100/count}% - 6px)" title="${esc(e.title)}"><strong>${esc(e.title||'予定')}</strong><span class="event-time">${esc(e.start)}–${esc(e.end)}</span>${e.place?`<span class="event-place">${esc(e.place)}</span>`:''}</button>`).join('')}</div>`).join('');
- return `<div class="calendar-caption">${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))} · 韓国時間</div><div class="calendar-shell" tabindex="0" aria-label="旅程表。縦横にスクロールできます"><div class="calendar-grid" style="--hour:${hour}px;--extra:${extra}px;grid-template-columns:56px ${widths};min-width:max(100%,${56+layouts.reduce((n,l)=>n+l.count*laneWidth,0)}px)"><div class="corner">KST</div>${headers}<div class="time-axis">${axis}</div>${cols}</div></div><div style="padding:0 18px">${notice()}</div>`}
+ const cols=layouts.map(({d,es})=>`<div class="day-col ${d===today?'today':''}">${lines}${es.map(({id,e,start,end,lane,count})=>`<button class="event ${kindSet.has(e.kind)?e.kind:''}" data-action="event:${esc(id)}" style="top:${positions.get(start)+1}px;height:${positions.get(end)-positions.get(start)-3}px;left:calc(${lane/count*100}% + 3px);width:calc(${100/count}% - 6px)" title="${esc(e.title)}"><strong>${esc(e.title||'予定')}</strong><span class="event-time">${esc(e.start)}–${esc(e.end)}</span>${e.place?`<span class="event-place">${esc(e.place)}</span>`:''}</button>`).join('')}</div>`).join('');
+ return `<div class="calendar-caption">${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))} · 韓国時間</div><div class="calendar-shell" tabindex="0" aria-label="旅程表。縦横にスクロールできます"><div class="calendar-grid" style="--timeline-height:${total}px;grid-template-columns:56px ${widths};min-width:max(100%,${56+layouts.reduce((n,l)=>n+l.count*laneWidth,0)}px)"><div class="corner">KST</div>${headers}<div class="time-axis">${axis}</div>${cols}</div></div><div style="padding:0 18px">${notice()}</div>`}
 
 function expenses(){const rs=entries(data.expenses).filter(([,e])=>typeof e.amount==='number'&&e.amount>0).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));const total=rs.reduce((sum,[,e])=>sum+e.amount,0);return `<section class="expense-total"><div class="small">現金支出 合計</div><div class="total">${money(total)}</div><div class="count">${rs.length}件 · KRW</div></section>${role==='editor'?`<button class="primary" data-action="new-expense" ${dis()}>${icon('plus')} 支出を追加</button>`:''}<div class="section-label">支出履歴</div>${rs.length?rs.map(([id,e])=>`<button class="expense-row" data-action="expense:${esc(id)}"><span class="tile">${icon('receipt')}</span><span class="description">${esc(e.description)}<span class="payer">${esc(e.payer)}</span></span><span class="amount">${money(e.amount)}</span>${icon('chevron','chev')}</button>`).join(''):`<div class="empty">${icon('wallet')}まだ記録がありません。</div>`}${notice()}`}
 function showDialog(html){$('#dialog-body').innerHTML=html;const d=$('#dialog');if(!d.open)d.showModal()}
@@ -99,7 +107,7 @@ document.addEventListener('submit',async ev=>{const form=ev.target;ev.preventDef
 $('#dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 function normalize(v){const b=blank();return {meta:{...b.meta,...(v?.meta||{})},overview:v?.overview||{},itinerary:v?.itinerary||{},expenses:v?.expenses||{}}}
 async function init(){render();try{
- const {firebaseConfig:c}=await import('./firebase-config.js?v=8');if(!c.apiKey||!c.projectId||!c.databaseURL){mode='setup';render();return}
+ const {firebaseConfig:c}=await import('./firebase-config.js?v=9');if(!c.apiKey||!c.projectId||!c.databaseURL){mode='setup';render();return}
  const base='https://www.gstatic.com/firebasejs/11.10.0/';const [app,a,d]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]);api={...a,...d};const instance=app.initializeApp(c);auth=a.getAuth(instance);db=d.getDatabase(instance);await a.setPersistence(auth,a.browserLocalPersistence);
  a.onAuthStateChanged(auth,u=>{authEpoch++;if(unsub)unsub();if(connUnsub)connUnsub();unsub=connUnsub=null;resetState();user=u;if(!u){mode='login';render();return}mode='ready';cacheKey='korea-trip-v7:'+c.projectId+':'+u.uid;restore();render();const epoch=authEpoch;let generation=0;
  function stopData(){generation++;if(unsub)unsub();unsub=null}
