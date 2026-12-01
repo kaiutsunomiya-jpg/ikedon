@@ -6,3 +6,11 @@
 /* Disable double-tap zoom while preserving scrolling and pinch where supported. */
 html,body,button,a,input,textarea,select,.calendar-shell{touch-action:manipulation} input,textarea,select{font-size:16px!important}.map-link{display:inline-block;padding:10px 0;font-weight:600}
 .role-tag{font-size:11px;color:#315c4c;background:#e3ece4;border-radius:10px;padding:4px 8px;white-space:nowrap;align-self:center}
+
+/* v8: short events remain readable; visual collisions get separate lanes. */
+.calendar-grid{grid-template-rows:57px calc(var(--hour)*18 + var(--extra,0px))}
+.time-end{bottom:auto;top:calc(var(--hour)*18 - 12px)}
+.event{padding:5px 7px;gap:2px;align-items:flex-start;justify-content:flex-start}
+.event strong{font-size:14px;line-height:17px;white-space:normal;overflow-wrap:anywhere;flex-shrink:0}
+.event .event-time{font-size:11px;line-height:14px;flex-shrink:0}
+.event .event-place{font-size:11px;line-height:13px;max-width:100%;flex-shrink:0}
