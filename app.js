@@ -40,7 +40,7 @@ function render({keepScroll=false}={}){
  if(keepScroll){window.scrollTo(0,oldScroll);const cal=$('.calendar-shell');if(cal){cal.scrollLeft=x;cal.scrollTop=y}}
  else window.scrollTo(0,0);
 }
-function overview(){const m=data.meta||{},dates=dateList(m.startDate,m.endDate);return `<section class="hero"><div class="small">TRIP OVERVIEW</div>${editBtn('edit-meta','edit','旅行概要を編集',!canWrite())}<h2>${esc(m.title||'韓国旅行')}</h2><div class="dates">${dates.length?`${fmtDate(m.startDate)} – ${fmtDate(m.endDate)}`:'日程未登録'}</div><div class="duration">${dates.length?`${dates.length-1}泊${dates.length}日`:'— 泊 — 日'}</div></section><div class="section-label">旅行情報</div><div class="menu">${Object.entries(cats).map(([k,c])=>{const n=entries(data.overview?.[k]).length;return `<button class="menu-item" data-action="detail:${k}"><span class="tile ${k}">${icon(k)}</span><span class="menu-label">${c.name}<span class="sub" style="display:block">${n?n+'件':'未登録'}</span></span>${icon('chevron','chev')}</button>`}).join('')}</div>${notice()}<div class="version">v11.0</div>`}
+function overview(){const m=data.meta||{},dates=dateList(m.startDate,m.endDate);return `<section class="hero"><div class="small">TRIP OVERVIEW</div>${editBtn('edit-meta','edit','旅行概要を編集',!canWrite())}<h2>${esc(m.title||'韓国旅行')}</h2><div class="dates">${dates.length?`${fmtDate(m.startDate)} – ${fmtDate(m.endDate)}`:'日程未登録'}</div><div class="duration">${dates.length?`${dates.length-1}泊${dates.length}日`:'— 泊 — 日'}</div></section><div class="section-label">旅行情報</div><div class="menu">${Object.entries(cats).map(([k,c])=>{const n=entries(data.overview?.[k]).length;return `<button class="menu-item" data-action="detail:${k}"><span class="tile ${k}">${icon(k)}</span><span class="menu-label">${c.name}<span class="sub" style="display:block">${n?n+'件':'未登録'}</span></span>${icon('chevron','chev')}</button>`}).join('')}</div>${notice()}<div class="version">v12.0</div>`}
 function valueHTML(v){const s=String(v??'');if(/^https?:\/\/[^\s]+$/i.test(s)){try{const u=new URL(s);if(['http:','https:'].includes(u.protocol))return `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(s)}</a>`}catch{}}return esc(s)}
 function detailView(){const rs=entries(data.overview?.[detail]);return `${rs.length?rs.map(([id,r],i)=>`<section class="panel"><h2>${esc(r.title||`${cats[detail].name} ${i+1}`)}</h2>${entries(r.fields).filter(([,f])=>String(f.value??'').trim()).map(([,f])=>`<div class="field"><div class="field-label">${esc(f.label)}</div><div class="field-value">${valueHTML(f.value)}</div></div>`).join('')||'<div class="notice">未入力</div>'}</section>`).join(''):`<div class="empty">${icon(detail)}まだ情報がありません。</div>`}${notice()}`}
 function newRecord(){return {title:'',fields:Object.fromEntries(cats[detail].fields.map((label,i)=>['f'+i,{label,value:''}]))}}
@@ -91,26 +91,48 @@ function setCalendarZoom(value, anchorX=0, anchorY=0){
  $('#calendar-zoom').value=String(calendarZoom);$('#zoom-value').textContent=calendarZoom+'%';
 }
 document.addEventListener('input',ev=>{if(ev.target.id==='calendar-zoom')setCalendarZoom(Number(ev.target.value));});
-// Capture touch pointers on the stable shell; its grid can be replaced during pinch.
-let calGesture=null, suppressTouchClickUntil=0;
+// Custom touch pan/pinch with momentum on the stable calendar shell.
+let calGesture=null, suppressTouchClickUntil=0, momentumFrame=0;
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function stopMomentum(){if(momentumFrame)cancelAnimationFrame(momentumFrame);momentumFrame=0;}
+function samplePan(g,t){g.samples.push({t,x:g.shell.scrollLeft,y:g.shell.scrollTop});while(g.samples.length>1&&g.samples[0].t<t-100)g.samples.shift();}
+function coast(g,t){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!g.shell.isConnected||g.samples.length<2)return;
+ const first=g.samples[0],last=g.samples.at(-1),dt=last.t-first.t;
+ if(dt<8||t-last.t>90)return;
+ const cap=v=>Math.max(-3,Math.min(3,v));let vx=cap((last.x-first.x)/dt),vy=cap((last.y-first.y)/dt);
+ if(Math.hypot(vx,vy)<.08)return;
+ const shell=g.shell;let prev=performance.now(),elapsed=0,x=shell.scrollLeft,y=shell.scrollTop;
+ function tick(now){momentumFrame=0;if(!shell.isConnected||calGesture||document.hidden)return;
+  const step=Math.min(40,Math.max(0,now-prev));prev=now;elapsed+=step;
+  const decay=Math.exp(-step/260),distance=260*(1-decay);
+  const maxX=Math.max(0,shell.scrollWidth-shell.clientWidth),maxY=Math.max(0,shell.scrollHeight-shell.clientHeight);
+  x=Math.max(0,Math.min(maxX,x+vx*distance));y=Math.max(0,Math.min(maxY,y+vy*distance));
+  shell.scrollLeft=x;shell.scrollTop=y;
+  vx=(x===0&&vx<0||x===maxX&&vx>0)?0:vx*decay;vy=(y===0&&vy<0||y===maxY&&vy>0)?0:vy*decay;
+  if(elapsed<2000&&Math.hypot(vx,vy)>.025)momentumFrame=requestAnimationFrame(tick);
+ }
+ momentumFrame=requestAnimationFrame(tick);
+}
 function pair(g){return Array.from(g.points.values()).slice(0,2)}
-function beginPinch(g){const [a,b]=pair(g);g.distance=Math.max(1,gap(a,b));g.zoom=calendarZoom;g.moved=true;g.pinched=true;}
-document.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;const shell=e.target.closest('.calendar-shell');if(!shell)return;
- if(!calGesture||calGesture.shell!==shell)calGesture={shell,points:new Map(),moved:false,pinched:false,button:e.target.closest('button.event'),first:{x:e.clientX,y:e.clientY}};
+function beginPinch(g){const [a,b]=pair(g);g.distance=Math.max(1,gap(a,b));g.zoom=calendarZoom;g.moved=true;g.pinched=true;g.samples=[];}
+document.addEventListener('pointerdown',e=>{const wasCoasting=!!momentumFrame;stopMomentum();if(e.pointerType!=='touch')return;const shell=e.target.closest('.calendar-shell');if(!shell)return;
+ if(!calGesture||calGesture.shell!==shell){calGesture={shell,points:new Map(),moved:false,pinched:false,button:wasCoasting?null:e.target.closest('button.event'),first:{x:e.clientX,y:e.clientY},samples:[]};samplePan(calGesture,e.timeStamp);}
  const g=calGesture;g.points.set(e.pointerId,{x:e.clientX,y:e.clientY});try{shell.setPointerCapture(e.pointerId)}catch{}if(g.points.size===2)beginPinch(g);
 },{passive:true});
 document.addEventListener('pointermove',e=>{const g=calGesture;if(!g||!g.points.has(e.pointerId))return;const prev=g.points.get(e.pointerId);g.points.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(g.points.size>=2){const [a,b]=pair(g),r=g.shell.getBoundingClientRect();setCalendarZoom(g.zoom*gap(a,b)/g.distance,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);}
- else{if(gap(g.first,{x:e.clientX,y:e.clientY})>5)g.moved=true;if(g.moved){g.shell.scrollLeft-=e.clientX-prev.x;g.shell.scrollTop-=e.clientY-prev.y;}}
+ else{if(gap(g.first,{x:e.clientX,y:e.clientY})>5)g.moved=true;if(g.moved){g.shell.scrollLeft-=e.clientX-prev.x;g.shell.scrollTop-=e.clientY-prev.y;if(!g.pinched)samplePan(g,e.timeStamp);}}
  if(e.cancelable)e.preventDefault();
 },{passive:false});
-function endCalendarPointer(e){const g=calGesture;if(!g||!g.points.has(e.pointerId))return;g.points.delete(e.pointerId);if(e.type==='pointercancel')g.moved=true;
+function endCalendarPointer(e){const g=calGesture;if(!g||!g.points.has(e.pointerId))return;g.points.delete(e.pointerId);if(e.type==='pointercancel'){g.moved=true;g.pinched=true;}
  if(g.points.size>=2)beginPinch(g);if(g.points.size)return;
  calGesture=null;suppressTouchClickUntil=Date.now()+400;
  if(!g.moved&&!g.pinched&&g.button?.isConnected&&e.type==='pointerup')eventDialog(g.button.dataset.action.slice(6));
+ else if(g.moved&&!g.pinched&&e.type==='pointerup')coast(g,e.timeStamp);
 }
-document.addEventListener('pointerup',endCalendarPointer);document.addEventListener('pointercancel',endCalendarPointer);
+document.addEventListener('pointerup',endCalendarPointer);document.addEventListener('pointercancel',endCalendarPointer);document.addEventListener('lostpointercapture',endCalendarPointer);
+document.addEventListener('wheel',stopMomentum,{passive:true});document.addEventListener('keydown',stopMomentum);document.addEventListener('visibilitychange',stopMomentum);
 document.addEventListener('click',e=>{if(Date.now()<suppressTouchClickUntil&&e.target.closest('.calendar-shell')){e.preventDefault();e.stopImmediatePropagation();}},true);
 
 function expenses(){const rs=entries(data.expenses).filter(([,e])=>typeof e.amount==='number'&&e.amount>0).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));const total=rs.reduce((sum,[,e])=>sum+e.amount,0);return `<section class="expense-total"><div class="small">現金支出 合計</div><div class="total">${money(total)}</div><div class="count">${rs.length}件 · KRW</div></section>${role==='editor'?`<button class="primary" data-action="new-expense" ${dis()}>${icon('plus')} 支出を追加</button>`:''}<div class="section-label">支出履歴</div>${rs.length?rs.map(([id,e])=>`<button class="expense-row" data-action="expense:${esc(id)}"><span class="tile">${icon('receipt')}</span><span class="description">${esc(e.description)}<span class="payer">${esc(e.payer)}</span></span><span class="amount">${money(e.amount)}</span>${icon('chevron','chev')}</button>`).join(''):`<div class="empty">${icon('wallet')}まだ記録がありません。</div>`}${notice()}`}
@@ -144,7 +166,7 @@ document.addEventListener('submit',async ev=>{const form=ev.target;ev.preventDef
 $('#dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 function normalize(v){const b=blank();return {meta:{...b.meta,...(v?.meta||{})},overview:v?.overview||{},itinerary:v?.itinerary||{},expenses:v?.expenses||{}}}
 async function init(){render();try{
- const {firebaseConfig:c}=await import('./firebase-config.js?v=11');if(!c.apiKey||!c.projectId||!c.databaseURL){mode='setup';render();return}
+ const {firebaseConfig:c}=await import('./firebase-config.js?v=12');if(!c.apiKey||!c.projectId||!c.databaseURL){mode='setup';render();return}
  const base='https://www.gstatic.com/firebasejs/11.10.0/';const [app,a,d]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]);api={...a,...d};const instance=app.initializeApp(c);auth=a.getAuth(instance);db=d.getDatabase(instance);await a.setPersistence(auth,a.browserLocalPersistence);
  a.onAuthStateChanged(auth,u=>{authEpoch++;if(unsub)unsub();if(connUnsub)connUnsub();unsub=connUnsub=null;resetState();user=u;if(!u){mode='login';render();return}mode='ready';cacheKey='korea-trip-v7:'+c.projectId+':'+u.uid;restore();render();const epoch=authEpoch;let generation=0;
  function stopData(){generation++;if(unsub)unsub();unsub=null}
