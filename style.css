@@ -25,3 +25,11 @@ html,body,button,a,input,textarea,select,.calendar-shell{touch-action:manipulati
 
 /* Calendar gestures are handled locally, not by browser page zoom. */
 .calendar-shell,.calendar-shell *{touch-action:none}.calendar-shell{overscroll-behavior:contain;user-select:none;-webkit-user-select:none}.event-detail-value{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* v14 itinerary palette: category is provided by Firebase JSON. */
+.event.food{background:#f9e39a;color:#534409;border-color:#d5b84d}
+.event.sight{background:#cce5c6;color:#27452b;border-color:#81b17b}
+.event.transport{background:#73777d;color:#fff;border-color:#565b62}
+.event.hotel{background:#ddd0ef;color:#49336a;border-color:#ad94d1}
+.event.undecided{background:#fff;color:#50534f;border-color:#d9ddd6}
+.event.transport .event-time,.event.transport .event-place{color:#fff;opacity:1}
